@@ -142,8 +142,16 @@ rule.
 ## Basis
 
 The rules are those of the board game that Remco Dijkman and Willem van
-Jaarsveld made for the workshop. The code in this repository is newly written
+Jaarsveld made for the workshop. Afterwards the game was modelled in an
+earlier, C++ version of DynaPlex. The code in this repository is newly written
 for DynaPlex 2.
+
+The game is also the basis of an experiment on how people plan with and
+without the support of an AI tool:
+
+> Lijia Tan, Eirini Spiliotopoulou & Willem van Jaarsveld (2025), *Can AI
+> Bridge the Experience Gap in Supply Chain Planning? Experimental Evidence
+> from a Complex Decision Task with a Tailored Support Tool*, working paper.
 
 ## Licence
 
