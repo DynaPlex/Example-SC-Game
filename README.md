@@ -1,4 +1,4 @@
-# example-dynaplex-supply-chain-game
+# Example-SC-Game
 
 A [DynaPlex](https://dynaplex.github.io/DynaPlex/) example about **decisions
 that consist of several parts**: a small supply chain in which the player, in
