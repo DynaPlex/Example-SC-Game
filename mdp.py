@@ -138,13 +138,13 @@ class SupplyChainGameMDP:
         elif state.step == ASSEMBLE:
             for computers in range(self.max_quantity + 1):
                 for phones in range(self.max_quantity + 1):
-                    if (phones <= state.phone_cases and computers <= state.computer_cases
-                            and phones + computers <= state.electronics):
-                        valid.set(self.first_assembly + phones + 7 * computers, True)
+                    action = self.first_assembly + phones + 7 * computers
+                    valid.set(action, phones <= state.phone_cases
+                                      and computers <= state.computer_cases
+                                      and phones + computers <= state.electronics)
         else:
             for phones in range(self.max_quantity + 1):
-                if phones <= state.phones_nl:
-                    valid.set(self.first_ship + phones, True)
+                valid.set(self.first_ship + phones, phones <= state.phones_nl)
 
     def modify_state_with_action(self, state: State, context: TrajectoryContext,
                                  action: int) -> None:
