@@ -27,7 +27,23 @@ assembly plans x 7 shipments = 17 493 actions. This model does not have those
 actions. It takes the three steps as three actions in a row, so that there are
 51 + 49 + 7 = 107 actions, of which at most 51 are valid at the same time. The
 state in between has to say which step comes next (`step`), and what was
-decided in the earlier steps of this round.
+decided in the earlier steps of this round (`plan`).
+
+The state follows the board of the game. The board has nine places where
+things are (`stock`) and eight places where the player writes a decision
+(`plan`):
+
+    stock[0]  electronics modules in transit       plan[0]  order phone cases
+    stock[1]  phone cases                          plan[1]  order electronics modules
+    stock[2]  electronics modules                  plan[2]  order computer cases
+    stock[3]  computer cases                       plan[3]  order ready-made phones
+    stock[4]  phones in assembly                   plan[4]  order ready-made computers
+    stock[5]  computers in assembly                plan[5]  assemble phones
+    stock[6]  phones in Germany                    plan[6]  assemble computers
+    stock[7]  phones in the Netherlands            plan[7]  ship phones to Germany
+    stock[8]  computers in the Netherlands
+
+The last three places of `stock` are the three markets.
 """
 from dataclasses import dataclass
 
@@ -48,33 +64,13 @@ ORDER = 0
 ASSEMBLE = 1
 SHIP = 2
 
-# the columns of `SupplyChainGameMDP.orders`
-PHONE_CASE = 0
-ELECTRONICS = 1
-COMPUTER_CASE = 2
-PHONE = 3
-COMPUTER = 4
-
 
 @dataclass(slots=True)
 class State:
     rounds_left: int             # including the current round
     step: int                    # which decision is next: ORDER, ASSEMBLE or SHIP
-    # in stock
-    phone_cases: int
-    electronics: int
-    computer_cases: int
-    phones_nl: int
-    phones_de: int
-    computers_nl: int
-    # on its way since an earlier round: in stock after the next event
-    electronics_in_transit: int
-    phones_in_assembly: int
-    computers_in_assembly: int
-    # decided in an earlier step of this round
-    order: int                   # row of `mdp.orders`; has a meaning after step ORDER
-    new_phones: int              # assembly starts this round
-    new_computers: int
+    stock: list[int]             # what is where: 9 places, see the module docstring
+    plan: list[int]              # what is decided this round: 8 places, 0 until decided
     category: StateCategory      # AWAIT_ACTION, AWAIT_EVENT or FINAL
 
 
@@ -85,7 +81,7 @@ class SupplyChainGameMDP:
 
         0 ... 50      external order: the row of `orders`
         51 ... 99     assembly: 51 + phones + 7 * computers
-        100 ... 106   transshipment: 100 + phones
+        100 ... 106   shipment: 100 + phones
 
     and `write_action_validity` only allows the actions of the current step.
     """
@@ -93,10 +89,10 @@ class SupplyChainGameMDP:
     n_rounds: int
     max_quantity: int                # most one can assemble or ship per round
     max_demand: int
-    orders: ConstArray2D[np.int64]   # all ways to spend 6: [n_orders, 5] quantities
+    orders: ConstArray2D[np.int64]   # all ways to spend 6: [n_orders, 5], a row is plan[0:5]
     n_orders: int
     first_assembly: int              # number of the first assembly action
-    first_ship: int                  # number of the first transshipment action
+    first_ship: int                  # number of the first shipment action
     num_actions: int
     horizon_type: HorizonType
 
@@ -123,10 +119,8 @@ class SupplyChainGameMDP:
 
     def get_initial_state(self, context: TrajectoryContext) -> State:
         return State(rounds_left=self.n_rounds, step=ORDER,
-                     phone_cases=2, electronics=2, computer_cases=2,
-                     phones_nl=3, phones_de=0, computers_nl=0,
-                     electronics_in_transit=2, phones_in_assembly=3, computers_in_assembly=3,
-                     order=0, new_phones=0, new_computers=0,
+                     stock=[2, 2, 2, 2, 3, 3, 0, 3, 0],
+                     plan=[0, 0, 0, 0, 0, 0, 0, 0],
                      category=StateCategory.AWAIT_ACTION)
 
     def write_action_validity(self, state: State, valid: Validity) -> None:
@@ -139,65 +133,62 @@ class SupplyChainGameMDP:
             for computers in range(self.max_quantity + 1):
                 for phones in range(self.max_quantity + 1):
                     action = self.first_assembly + phones + 7 * computers
-                    valid.set(action, phones <= state.phone_cases
-                                      and computers <= state.computer_cases
-                                      and phones + computers <= state.electronics)
+                    valid.set(action, phones <= state.stock[1]
+                                      and computers <= state.stock[3]
+                                      and phones + computers <= state.stock[2])
         else:
             for phones in range(self.max_quantity + 1):
-                valid.set(self.first_ship + phones, phones <= state.phones_nl)
+                valid.set(self.first_ship + phones, phones <= state.stock[7])
 
     def modify_state_with_action(self, state: State, context: TrajectoryContext,
                                  action: int) -> None:
+        stock = state.stock
+        plan = state.plan
         if state.step == ORDER:
-            state.order = action                    # arrives in the event
+            for i in range(5):
+                plan[i] = int(self.orders[action, i])
             state.step = ASSEMBLE
         elif state.step == ASSEMBLE:
-            plan = action - self.first_assembly
-            state.new_phones = plan % 7
-            state.new_computers = plan // 7
-            state.phone_cases -= state.new_phones
-            state.computer_cases -= state.new_computers
-            state.electronics -= state.new_phones + state.new_computers
+            combination = action - self.first_assembly   # 0 ... 48
+            plan[5] = combination % 7                    # phones
+            plan[6] = combination // 7                   # computers
+            stock[1] -= plan[5]                          # a phone case each
+            stock[2] -= plan[5] + plan[6]                # an electronics module each
+            stock[3] -= plan[6]                          # a computer case each
             state.step = SHIP
         else:
-            phones = action - self.first_ship
-            state.phones_nl -= phones
-            state.phones_de += phones
+            plan[7] = action - self.first_ship           # 0 ... 6
+            stock[7] -= plan[7]                          # leaves the Netherlands
             state.category = StateCategory.AWAIT_EVENT   # the round is planned
 
     def modify_state_with_event(self, state: State, context: TrajectoryContext) -> None:
-        # 1. everything that is on its way moves one place further
-        state.electronics += state.electronics_in_transit
-        state.phones_nl += state.phones_in_assembly
-        state.computers_nl += state.computers_in_assembly
-        state.phones_in_assembly = state.new_phones
-        state.computers_in_assembly = state.new_computers
-        state.phone_cases += int(self.orders[state.order, PHONE_CASE])
-        state.electronics_in_transit = int(self.orders[state.order, ELECTRONICS])
-        state.computer_cases += int(self.orders[state.order, COMPUTER_CASE])
-        state.phones_nl += int(self.orders[state.order, PHONE])
-        state.computers_nl += int(self.orders[state.order, COMPUTER])
-        # 2. demand in one of the three markets
-        market = context.rng.choice(3)
+        stock = state.stock
+        plan = state.plan
+        # 1. what was in transit or in assembly arrives
+        stock[2] += stock[0]         # electronics modules
+        stock[7] += stock[4]         # phones
+        stock[8] += stock[5]         # computers
+        # 2. what was decided this round moves one place further
+        stock[1] += plan[0]          # phone cases
+        stock[0] = plan[1]           # electronics modules, now in transit
+        stock[3] += plan[2]          # computer cases
+        stock[7] += plan[3]          # ready-made phones
+        stock[8] += plan[4]          # ready-made computers
+        stock[4] = plan[5]           # phones, now in assembly
+        stock[5] = plan[6]           # computers, now in assembly
+        stock[6] += plan[7]          # phones shipped to Germany
+        for i in range(8):
+            plan[i] = 0
+        # 3. demand in one of the three markets
+        market = 6 + context.rng.choice(3)
         demand = 1 + context.rng.choice(self.max_demand)
-        sold = 0
-        if market == 0:
-            sold = min(demand, state.phones_de)
-            state.phones_de -= sold
-        elif market == 1:
-            sold = min(demand, state.phones_nl)
-            state.phones_nl -= sold
-        else:
-            sold = min(demand, state.computers_nl)
-            state.computers_nl -= sold
+        sold = min(demand, stock[market])
+        stock[market] -= sold
         context.cumulative_cost += demand - sold         # lost demand
-        # 3. the next round
+        # 4. the next round
         context.time_elapsed += 1
         state.rounds_left -= 1
         state.step = ORDER
-        state.order = 0
-        state.new_phones = 0
-        state.new_computers = 0
         if state.rounds_left == 0:
             state.category = StateCategory.FINAL
         else:

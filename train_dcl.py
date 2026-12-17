@@ -1,7 +1,7 @@
 """Train a neural network for the game with Deep Controlled Learning, and
 compare it with the simple rule.
 
-One network takes the three kinds of decisions: 20 inputs, 107 outputs. Every
+One network takes the three kinds of decisions: 17 inputs, 107 outputs. Every
 generation starts from the policy of the one before; the first starts from the
 simple rule.
 

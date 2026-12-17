@@ -36,11 +36,11 @@ class SimpleRule:
         return 0
 
     def get_action(self, state: State) -> int:
+        stock = state.stock
+        plan = state.plan
         # finished products, in stock or in assembly
-        phones = (state.phones_nl + state.phones_de
-                  + state.phones_in_assembly + state.new_phones)
-        computers = (state.computers_nl
-                     + state.computers_in_assembly + state.new_computers)
+        phones = stock[6] + stock[7] + stock[4] + plan[5]
+        computers = stock[8] + stock[5] + plan[6]
 
         if state.step == ORDER:
             if state.rounds_left <= 3:
@@ -56,10 +56,9 @@ class SimpleRule:
             electronics = 0
             computer_cases = 0
             for _i in range(6):
-                all_phone_cases = state.phone_cases + phone_cases
-                all_computer_cases = state.computer_cases + computer_cases
-                all_electronics = (state.electronics + state.electronics_in_transit
-                                   + electronics)
+                all_phone_cases = stock[1] + phone_cases
+                all_computer_cases = stock[3] + computer_cases
+                all_electronics = stock[2] + stock[0] + electronics
                 if all_electronics < all_phone_cases + all_computer_cases:
                     electronics += 1
                 elif 2 * (computers + all_computer_cases) < phones + all_phone_cases:
@@ -71,9 +70,9 @@ class SimpleRule:
         if state.step == ASSEMBLE:
             new_phones = 0
             new_computers = 0
-            while new_phones + new_computers < state.electronics:
-                can_phone = new_phones < min(state.phone_cases, self.mdp.max_quantity)
-                can_computer = new_computers < min(state.computer_cases, self.mdp.max_quantity)
+            while new_phones + new_computers < stock[2]:
+                can_phone = new_phones < min(stock[1], self.mdp.max_quantity)
+                can_computer = new_computers < min(stock[3], self.mdp.max_quantity)
                 if not can_phone and not can_computer:
                     break
                 want_computer = 2 * (computers + new_computers) < phones + new_phones
@@ -84,8 +83,8 @@ class SimpleRule:
             return self.mdp.first_assembly + new_phones + 7 * new_computers
 
         # transshipment: what arrives in the Netherlands this round counts as well
-        arriving = state.phones_in_assembly + int(self.mdp.orders[state.order, 3])
-        surplus = state.phones_nl + arriving - state.phones_de
+        arriving = stock[4] + plan[3]
+        surplus = stock[7] + arriving - stock[6]
         ship = max(0, surplus // 2)
-        ship = min(ship, min(state.phones_nl, self.mdp.max_quantity))
+        ship = min(ship, min(stock[7], self.mdp.max_quantity))
         return self.mdp.first_ship + ship

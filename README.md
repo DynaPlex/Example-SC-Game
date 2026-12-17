@@ -73,26 +73,20 @@ next, and what was decided in the earlier steps of the round:
 class State:
     rounds_left: int             # including the current round
     step: int                    # which decision is next: ORDER, ASSEMBLE or SHIP
-    # in stock
-    phone_cases: int
-    electronics: int
-    computer_cases: int
-    phones_nl: int
-    phones_de: int
-    computers_nl: int
-    # on its way since an earlier round: in stock after the next event
-    electronics_in_transit: int
-    phones_in_assembly: int
-    computers_in_assembly: int
-    # decided in an earlier step of this round
-    order: int                   # row of `mdp.orders`; has a meaning after step ORDER
-    new_phones: int              # assembly starts this round
-    new_computers: int
+    stock: list[int]             # what is where: 9 places, see the module docstring
+    plan: list[int]              # what is decided this round: 8 places, 0 until decided
     category: StateCategory      # AWAIT_ACTION, AWAIT_EVENT or FINAL
 ```
 
-The shipment is not in the list. It is the last step, so no later decision
-depends on it, and the model moves the smartphones straight away.
+The two lists follow the board of the game. `stock` has the circles (in
+transit, in assembly) and the triangles (in stock). `plan` has the green
+squares, where the player writes the decisions of the round: the orders (red),
+the assembly (orange) and the shipment (blue).
+
+![The board of the game, with the position in the lists for every place](board.png)
+
+An action fills in its part of `plan`. The event moves everything one place
+further, and sets `plan` back to 0.
 
 `write_action_validity` allows only the actions of the current step: an order
 in step `ORDER`, and so on. In step `ASSEMBLE` it also looks at the components
@@ -103,9 +97,10 @@ in stock.
 The three steps could have a network each. This example uses one network for
 all of them ([`featurizer.py`](featurizer.py)).
 
-- **Input**: always the same 20 numbers. A number that has no meaning yet is 0,
-  such as the quantities ordered when the order still has to be placed. Three
-  of the numbers say which step is next.
+- **Input**: always the same 17 numbers: the rounds left, the 9 places of
+  `stock`, and the orders and the assembly in `plan`. A number that has no
+  meaning yet is 0, such as the quantities ordered when the order still has to
+  be placed. The step is not an input: every step has its own outputs.
 - **Output**: always 107 numbers, the first 51 for the orders, the next 49 for
   assembly, the last 7 for shipping. DynaPlex only looks at the outputs of the
   valid actions, and picks the highest of those.
@@ -125,17 +120,17 @@ Learning:
 ### Results
 
 Lost demand per game, over 100 000 games, paired on common random numbers
-(DynaPlex 2.0.2, 2026-12-16). Lower is better.
+(DynaPlex 2.0.2, 2026-12-17). Lower is better.
 
 | policy | lost demand | standard error |
 |---|---:|---:|
 | random | 14.89 | 0.02 |
 | simple rule | 8.26 | 0.01 |
 | network, generation 1 | 7.24 | 0.01 |
-| network, generation 2 | 7.02 | 0.01 |
+| network, generation 2 | 7.04 | 0.01 |
 
 The whole script took 8 minutes on an M4 Pro laptop. Labelling the states for
-generation 1 took 18 seconds. For generation 2 it took 6 minutes, because the
+generation 1 took 19 seconds. For generation 2 it took 6 minutes, because the
 games are then played by the network of generation 1 instead of the simple
 rule.
 
@@ -149,10 +144,11 @@ for DynaPlex 2.
 The game is also the basis of an experiment on how people plan with and
 without the support of an AI tool:
 
-> Lijia Tan, Eirini Spiliotopoulou & Willem van Jaarsveld (2025), *Can AI
-> Bridge the Experience Gap in Supply Chain Planning? Experimental Evidence
-> from a Complex Decision Task with a Tailored Support Tool*, working paper.
+> Lijia Tan, Eirini Spiliotopoulou & Willem van Jaarsveld (2025), *Can
+> Artificial Intelligence Support Bridge the Experience Gap in Supply Chain
+> Planning?*, working paper.
 
 ## Licence
 
-MIT, see [`LICENSE`](LICENSE).
+MIT, see [`LICENSE`](LICENSE). This does not cover the maps (freevectormaps.com)
+and the icons (flaticon.com/authors/prettycons) in `board.png`.
